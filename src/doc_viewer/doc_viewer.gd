@@ -10,6 +10,7 @@ extends VBoxContainer
 const Parser = preload("uid://ct8civnuqvg81") #! resolve MarkdownView.Parser
 const DocIndex = preload("uid://ch6a853087e2k")
 const MDView = preload("uid://bwtay2k1o6eyg") #! resolve MarkdownView.View
+const LinkRules = preload("uid://bvx0um8okrij1") #! resolve MarkdownView.LinkRules
 
 const CONTENTS_TITLE = "Contents"
 const EMPTY_MESSAGE = "No documentation found."
@@ -56,6 +57,8 @@ var _docs:Array = []
 var _doc_dir:String = ""
 var _current:int = _PAGE_CONTENTS
 var _external_path:String = ""
+
+var _link_rules := _new_link_rules()
 
 var _back:Array[Dictionary] = []
 var _forward:Array[Dictionary] = []
@@ -667,7 +670,7 @@ func _doc_title(index:int) -> String:
 
 func _on_link_activated(meta:String) -> void:
 	if meta.begins_with("http://") or meta.begins_with("https://"):
-		OS.shell_open(meta)
+		_open_outside(meta)
 		return
 
 	var target = meta.get_slice("#", 0)
@@ -696,7 +699,22 @@ func _on_link_activated(meta:String) -> void:
 	if target.begins_with("res://") and Engine.is_editor_hint():
 		EditorInterface.get_file_system_dock().navigate_to_path(target)
 		return
-	OS.shell_open(ProjectSettings.globalize_path(target))
+	_open_outside(target)
+
+
+## Hands an address, or a file of the project that only shows something, to the system. Docs come with
+## packages other people wrote, so nothing else is opened.
+func _open_outside(target:String) -> void:
+	var problem = _link_rules.open(target)
+	if problem != "":
+		push_warning("DocViewer: did not open '%s': %s" % [target, problem])
+
+
+static func _new_link_rules() -> LinkRules:
+	var rules = LinkRules.new()
+	rules.kinds = LinkRules.WEB | LinkRules.FILES
+	rules.roots = ["res://"]
+	return rules
 
 
 ## Directory relative links resolve against - the page showing, or the doc root on the contents.

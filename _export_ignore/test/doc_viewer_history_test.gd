@@ -28,6 +28,7 @@ static func run_tests() -> Dictionary:
 		_test_landing(tree.root)
 		_test_history(tree.root)
 		_test_reset(tree.root)
+		_test_opening(tree.root)
 		_test_sidebar_fit(tree.root)
 
 	var output:Array[String] = []
@@ -126,6 +127,35 @@ static func _test_history(host:Node) -> void:
 	_check("footer: next at the end is a no-op", [viewer._current, viewer._back.size()], [c, 3])
 	viewer._prev_button.pressed.emit()
 	_check("footer: prev is history too", [viewer._current, viewer._back.size()], [b, 4])
+	viewer.free()
+
+
+## What is handed to the system. The opener is replaced, so nothing really is.
+static func _test_opening(host:Node) -> void:
+	var viewer = _new_viewer(host, NARROW)
+	var opened = []
+	viewer._link_rules.opener = func(target): opened.append(target)
+	viewer._on_link_activated(FIXTURES.path_join("a.md"))
+	viewer._on_link_activated("https://example.com/x#y")
+	_check("open: a website", opened, ["https://example.com/x#y"])
+
+	var script = ProjectSettings.globalize_path("user://doc_viewer_test.command")
+	var note = script.get_basename() + ".txt"
+	for path in [script, note]:
+		FileAccess.open(path, FileAccess.WRITE).store_string("x")
+	opened.clear()
+	for meta in [script, note, "/etc/hosts", "file:///etc/hosts", "run_headless.gd", "../../run_headless.gd", "vscode://x", "missing.txt"]:
+		viewer._on_link_activated(meta)
+	_check("open: no scripts, nor files outside the project", opened, [])
+	viewer._link_rules.roots = [script.get_base_dir()]
+	viewer._on_link_activated(script)
+	viewer._on_link_activated(note)
+	_check("open: a file that only shows something, in an allowed folder", opened, [note])
+	for path in [script, note]:
+		DirAccess.remove_absolute(path)
+	_check("open: the page stays", viewer._current, _doc(viewer, "a.md"))
+	viewer._on_link_activated("b.md")
+	_check("open: docs are still pages", viewer._current, _doc(viewer, "b.md"))
 	viewer.free()
 
 
